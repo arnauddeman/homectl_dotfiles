@@ -1,0 +1,67 @@
+homectl() {
+    local action=menu socket i=1 arg
+    local -a args=("$@")
+    case ${1:-} in
+        auth|a) ;;
+        *) command homectl "$@"; return;;
+    esac
+    while ((i < ${#args[@]})); do
+        arg=${args[i]}
+        case $arg in
+            -g|--gui|-t|--terminal|-n|--non-interactive) i=$((i+1));;
+            -l|--lifetime)
+                if ((i+1 >= ${#args[@]})); then command homectl "$@"; return; fi
+                i=$((i+2));;
+            *) action=$arg; break;;
+        esac
+    done
+    case $action in
+        select|menu)
+            if [[ ${args[i+1]:-} == -h || ${args[i+1]:-} == --help ]]; then command homectl "$@"; return; fi
+            socket=$(command homectl "${args[0]}" --emit-socket "${args[@]:1}") || return
+            [[ -n $socket ]] || return 0
+            [[ -S $socket ]] || { printf '[ERROR] Invalid agent socket\n' >&2; return 1; }
+            export SSH_AUTH_SOCK="$socket"
+            unset SSH_AGENT_PID
+            ;;
+        *) command homectl "$@";;
+    esac
+}
+
+_homectl_auth_complete() {
+    local start=$1 cur=${COMP_WORDS[COMP_CWORD]} action= word i pos names
+    local opts='-g --gui -t --terminal -n --non-interactive -l --lifetime -h --help'
+    COMPREPLY=()
+    for ((i=start;i<COMP_CWORD;i++)); do
+        word=${COMP_WORDS[i]}
+        case $word in
+            -l|--lifetime) i=$((i+1));;
+            -*) ;;
+            *) action=$word; break;;
+        esac
+    done
+    if [[ -z $action ]]; then
+        [[ ${COMP_WORDS[COMP_CWORD-1]} != -l && ${COMP_WORDS[COMP_CWORD-1]} != --lifetime ]] || return 0
+        mapfile -t COMPREPLY < <(compgen -W "select list status current add edit remove unload stop exec menu $opts" -- "$cur")
+        return 0
+    fi
+    pos=$((COMP_CWORD-i))
+    if [[ $action =~ ^(add|edit|remove)$ ]]; then
+        if ((pos == 1)) && [[ $cur == -* ]]; then
+            mapfile -t COMPREPLY < <(compgen -W '-l --local -s --shared' -- "$cur")
+            return 0
+        fi
+        case ${COMP_WORDS[i+1]:-} in -l|--local|-s|--shared) pos=$((pos-1));; esac
+    fi
+    if ((pos == 1)) && [[ $action =~ ^(select|edit|remove|unload|stop|exec)$ ]]; then
+        names=$(command homectl auth names 2>/dev/null) || return 0
+        [[ $action != stop ]] || names+=$'\n--all'
+        mapfile -t COMPREPLY < <(compgen -W "$names" -- "$cur")
+    elif ((pos == 2)) && [[ $action == add || $action == edit ]]; then
+        mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+        compopt -o filenames 2>/dev/null || true
+    elif ((pos == 2)) && [[ $action == exec ]]; then
+        mapfile -t COMPREPLY < <(compgen -c -- "$cur")
+    fi
+    return 0
+}

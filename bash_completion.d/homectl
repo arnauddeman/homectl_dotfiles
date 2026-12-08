@@ -1,0 +1,114 @@
+_homectl_complete() {
+    local cur="${COMP_WORDS[COMP_CWORD]}" root="$HOME/.bootstrap" module='' command shortcut script description op='' word candidate i start=2 scope_used=0 workspace_used=0 all_used=0
+    local -a candidates=() scopes=(all pro pers --all --pro --pers) used=() targets=()
+    COMPREPLY=()
+    if [[ "${COMP_WORDS[0]##*/}" != homectl ]]; then
+        module="${COMP_WORDS[0]##*/}"
+        start=1
+    fi
+    if [[ -z "$module" ]]; then
+        if [[ -r "$root/config/commands.conf" ]]; then
+            while IFS=';' read -r command shortcut script description || [[ -n "$command" ]]; do
+                [[ -n "$command" && "$command" != \#* ]] || continue
+                if (( COMP_CWORD == 1 )); then
+                    candidates+=("$command" "$shortcut")
+                elif [[ "${COMP_WORDS[1]}" == "$command" || "${COMP_WORDS[1]}" == "$shortcut" ]]; then
+                    module="$script"
+                fi
+            done < "$root/config/commands.conf"
+        fi
+        if (( COMP_CWORD == 1 )); then
+            candidates+=(-h --help)
+        fi
+    fi
+    for ((i=start; i<COMP_CWORD; i++)); do
+        word="${COMP_WORDS[i]}"
+        used+=("$word")
+        case "$word" in
+            -w|--workspaces) workspace_used=1 ;;
+            all|--all|pro|--pro|pers|--pers|prive|--prive)
+                if [[ "$module" == bootstrap.sh && "$i" -gt "$start" && "${COMP_WORDS[i-1]}" =~ ^(-w|--workspaces)$ ]]; then
+                    :
+                else
+                    scope_used=1
+                fi
+                [[ "$word" != all && "$word" != --all ]] || all_used=1
+                ;;
+        esac
+    done
+    if (( COMP_CWORD > start )); then op="${COMP_WORDS[start]}"; fi
+    case "$module" in
+        dotfiles.sh)
+            if (( COMP_CWORD == start )); then candidates+=(install status); elif [[ "$op" == install && " ${used[*]} " != *" --dry-run "* ]]; then candidates+=(--dry-run); fi
+            candidates+=(-h --help)
+            ;;
+        auth-manager.sh)
+            _homectl_auth_complete "$start"
+            return
+            ;;
+        bootstrap.sh)
+            if (( COMP_CWORD > start )) && [[ "${COMP_WORDS[COMP_CWORD-1]}" =~ ^(-w|--workspaces)$ ]]; then
+                candidates+=("${scopes[@]}")
+            elif (( ! scope_used )); then
+                candidates+=("${scopes[@]}")
+            fi
+            (( workspace_used )) || candidates+=(-w --workspaces)
+            candidates+=(-h --help)
+            ;;
+        sync.sh|workspaces.sh)
+            if (( COMP_CWORD == start )); then
+                if [[ "$module" == sync.sh ]]; then candidates+=(pull push status pending "${scopes[@]}"); else candidates+=(collect deploy status pending); fi
+            else
+                (( scope_used )) || candidates+=("${scopes[@]}")
+                case "$module:$op" in
+                    sync.sh:push) candidates+=(--commit) ;;
+                    sync.sh:status|sync.sh:pending|workspaces.sh:status|workspaces.sh:pending) candidates+=(--fetch) ;;
+                    workspaces.sh:collect) candidates+=(--dry-run) ;;
+                    workspaces.sh:deploy) candidates+=(--dry-run --overwrite-workspaces) ;;
+                esac
+            fi
+            candidates+=(-h --help)
+            ;;
+        packages.sh)
+            if (( COMP_CWORD == start )); then
+                candidates+=(list pending install protect)
+            elif [[ "$op" =~ ^(list|pending|install|protect)$ ]] && (( ! all_used )); then
+                if [[ -r "$root/config/packages.conf" ]]; then
+                    mapfile -t targets < <(
+                        PACKAGE_TARGETS=()
+                        source "$root/config/packages.conf"
+                        host_config="$root/config/packages.$(hostname -s).conf"
+                        if [[ -r "$host_config" ]]; then source "$host_config"; fi
+                        printf '%s\n' "${PACKAGE_TARGETS[@]}"
+                    )
+                    candidates+=("${targets[@]}")
+                fi
+                (( COMP_CWORD != start+1 )) || candidates+=(all --all)
+            fi
+            candidates+=(-h --help)
+            ;;
+        software.sh)
+            if (( COMP_CWORD == start )); then candidates+=(check ignore)
+            elif [[ "$op" == check ]]; then
+                if [[ " ${used[*]} " != *' -i '* && " ${used[*]} " != *' --show-ignored '* && " ${used[*]} " != *' --hide-ignored '* ]]; then candidates+=(-i --show-ignored --hide-ignored); fi
+            elif [[ "$op" == ignore ]]; then
+                if [[ " ${used[*]} " != *' -l '* && " ${used[*]} " != *' --local '* && " ${used[*]} " != *' -s '* && " ${used[*]} " != *' --shared '* ]]; then candidates+=(-l --local -s --shared); fi
+            fi
+            candidates+=(-h --help)
+            ;;
+        '') ;;
+        *) candidates+=(-h --help) ;;
+    esac
+    for candidate in "${candidates[@]}"; do
+        [[ -n "$candidate" && "$candidate" == "$cur"* ]] || continue
+        if [[ "$module" != bootstrap.sh || ! "$candidate" =~ ^(all|pro|pers|--all|--pro|--pers)$ ]]; then
+            for word in "${used[@]}" "${COMPREPLY[@]}"; do
+                [[ "$candidate" != "$word" ]] || continue 2
+            done
+        fi
+        COMPREPLY+=("$candidate")
+    done
+    return 0
+}
+
+complete -F _homectl_complete homectl bootstrap.sh sync.sh workspaces.sh packages.sh software.sh
