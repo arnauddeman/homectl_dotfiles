@@ -24,4 +24,4 @@ for completion_file in "$HOME/.dotfiles/bash_completion.d/"*; do
 done
 unset completion_file
 
-[[ -f ${XDG_STATE_HOME:-$HOME/.local/state}/homectl/env.sh ]] && . ${XDG_STATE_HOME:-$HOME/.local/state}/homectl/env.sh
+[[ -f ${XDG_STATE_HOME:-$HOME/.local/state}/homectx/env.sh ]] && . ${XDG_STATE_HOME:-$HOME/.local/state}/homectx/env.sh

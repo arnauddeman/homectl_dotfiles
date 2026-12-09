@@ -1,34 +1,34 @@
-homectl() {
+homectx() {
     local action=menu socket i=1 arg
     local -a args=("$@")
     case ${1:-} in
         auth|a) ;;
-        *) command homectl "$@"; return;;
+        *) command homectx "$@"; return;;
     esac
     while ((i < ${#args[@]})); do
         arg=${args[i]}
         case $arg in
             -g|--gui|-t|--terminal|-n|--non-interactive) i=$((i+1));;
             -l|--lifetime)
-                if ((i+1 >= ${#args[@]})); then command homectl "$@"; return; fi
+                if ((i+1 >= ${#args[@]})); then command homectx "$@"; return; fi
                 i=$((i+2));;
             *) action=$arg; break;;
         esac
     done
     case $action in
         select|menu)
-            if [[ ${args[i+1]:-} == -h || ${args[i+1]:-} == --help ]]; then command homectl "$@"; return; fi
-            socket=$(command homectl "${args[0]}" --emit-socket "${args[@]:1}") || return
+            if [[ ${args[i+1]:-} == -h || ${args[i+1]:-} == --help ]]; then command homectx "$@"; return; fi
+            socket=$(command homectx "${args[0]}" --emit-socket "${args[@]:1}") || return
             [[ -n $socket ]] || return 0
             [[ -S $socket ]] || { printf '[ERROR] Invalid agent socket\n' >&2; return 1; }
             export SSH_AUTH_SOCK="$socket"
             unset SSH_AGENT_PID
             ;;
-        *) command homectl "$@";;
+        *) command homectx "$@";;
     esac
 }
 
-_homectl_auth_complete() {
+_homectx_auth_complete() {
     local start=$1 cur=${COMP_WORDS[COMP_CWORD]} action= word i pos names
     local opts='-g --gui -t --terminal -n --non-interactive -l --lifetime -h --help'
     COMPREPLY=()
@@ -54,7 +54,7 @@ _homectl_auth_complete() {
         case ${COMP_WORDS[i+1]:-} in -l|--local|-s|--shared) pos=$((pos-1));; esac
     fi
     if ((pos == 1)) && [[ $action =~ ^(select|edit|remove|unload|stop|exec)$ ]]; then
-        names=$(command homectl auth names 2>/dev/null) || return 0
+        names=$(command homectx auth names 2>/dev/null) || return 0
         [[ $action != stop ]] || names+=$'\n--all'
         mapfile -t COMPREPLY < <(compgen -W "$names" -- "$cur")
     elif ((pos == 2)) && [[ $action == add || $action == edit ]]; then

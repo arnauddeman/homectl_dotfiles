@@ -1,8 +1,8 @@
-_homectl_complete() {
+_homectx_complete() {
     local cur="${COMP_WORDS[COMP_CWORD]}" root="$HOME/.bootstrap" module='' command shortcut script description op='' word candidate i start=2 scope_used=0 workspace_used=0 all_used=0
     local -a candidates=() scopes=(all pro pers --all --pro --pers) used=() targets=()
     COMPREPLY=()
-    if [[ "${COMP_WORDS[0]##*/}" != homectl ]]; then
+    if [[ "${COMP_WORDS[0]##*/}" != homectx ]]; then
         module="${COMP_WORDS[0]##*/}"
         start=1
     fi
@@ -43,7 +43,7 @@ _homectl_complete() {
             candidates+=(-h --help)
             ;;
         auth-manager.sh)
-            _homectl_auth_complete "$start"
+            _homectx_auth_complete "$start"
             return
             ;;
         bootstrap.sh)
@@ -111,4 +111,4 @@ _homectl_complete() {
     return 0
 }
 
-complete -F _homectl_complete homectl bootstrap.sh sync.sh workspaces.sh packages.sh software.sh
+complete -F _homectx_complete homectx bootstrap.sh sync.sh workspaces.sh packages.sh software.sh
